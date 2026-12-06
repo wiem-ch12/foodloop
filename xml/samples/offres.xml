@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<foodOffers>
+  <foodOffer id="OF-1001" status="AVAILABLE">
+    <title>Paniers de fruits</title>
+    <category>Fruits</category>
+    <quantity unit="panier">20</quantity>
+    <pickupDeadline>2026-12-10T18:00:00</pickupDeadline>
+    <storage>Conserver au frais</storage>
+    <businessId>BUS-12</businessId>
+  </foodOffer>
+  <foodOffer id="OF-1002" status="AVAILABLE">
+    <title>Pain de la veille</title>
+    <category>Boulangerie</category>
+    <quantity unit="unité">35</quantity>
+    <pickupDeadline>2026-12-04T20:00:00</pickupDeadline>
+    <storage>Température ambiante</storage>
+    <businessId>BUS-07</businessId>
+  </foodOffer>
+  <foodOffer id="OF-1003" status="CLOSED">
+    <title>Yaourts proches de la date limite</title>
+    <category>Produits laitiers</category>
+    <quantity unit="unité">8</quantity>
+    <pickupDeadline>2026-12-05T12:00:00</pickupDeadline>
+    <storage>Chaîne du froid (0-4 °C)</storage>
+    <businessId>BUS-12</businessId>
+  </foodOffer>
+  <foodOffer id="OF-1004" status="AVAILABLE">
+    <title>Légumes de saison</title>
+    <category>Légumes</category>
+    <quantity unit="kg">45</quantity>
+    <pickupDeadline>2026-12-08T17:30:00</pickupDeadline>
+    <storage>Lieu frais et sec</storage>
+    <businessId>BUS-07</businessId>
+  </foodOffer>
+</foodOffers>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Document volontairement INVALIDE : id mal formé, quantité négative, unité inconnue, deadline absente -->
+<foodOffer id="XX-1" status="AVAILABLE">
+  <title>Paniers de fruits</title>
+  <category>Fruits</category>
+  <quantity unit="tonne">-5</quantity>
+  <storage>Conserver au frais</storage>
+  <businessId>BUS-12</businessId>
+</foodOffer>

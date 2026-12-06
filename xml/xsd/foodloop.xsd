@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Schéma XSD FoodLoop : valide la structure ET les valeurs (types, énumérations, motifs, bornes). -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+
+  <!-- ===== Types simples avec restrictions ===== -->
+  <xs:simpleType name="OfferId">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="OF-[0-9]{3,6}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="BusinessId">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="BUS-[0-9]+"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="CategoryType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Fruits"/>
+      <xs:enumeration value="Légumes"/>
+      <xs:enumeration value="Boulangerie"/>
+      <xs:enumeration value="Produits laitiers"/>
+      <xs:enumeration value="Plats préparés"/>
+      <xs:enumeration value="Épicerie"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="UnitType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="panier"/>
+      <xs:enumeration value="kg"/>
+      <xs:enumeration value="portion"/>
+      <xs:enumeration value="unité"/>
+      <xs:enumeration value="litre"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="OfferStatus">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="AVAILABLE"/>
+      <xs:enumeration value="CLOSED"/>
+      <xs:enumeration value="EXPIRED"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="TitleType">
+    <xs:restriction base="xs:string">
+      <xs:minLength value="3"/>
+      <xs:maxLength value="100"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="QuantityValue">
+    <xs:restriction base="xs:positiveInteger">
+      <xs:maxInclusive value="10000"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- ===== Types complexes ===== -->
+  <xs:complexType name="QuantityType">
+    <xs:simpleContent>
+      <xs:extension base="QuantityValue">
+        <xs:attribute name="unit" type="UnitType" use="required"/>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+
+  <xs:complexType name="OfferType">
+    <xs:sequence>
+      <xs:element name="title" type="TitleType"/>
+      <xs:element name="category" type="CategoryType"/>
+      <xs:element name="quantity" type="QuantityType"/>
+      <xs:element name="pickupDeadline" type="xs:dateTime"/>
+      <xs:element name="storage" type="xs:string"/>
+      <xs:element name="businessId" type="BusinessId"/>
+    </xs:sequence>
+    <xs:attribute name="id" type="OfferId" use="required"/>
+    <xs:attribute name="status" type="OfferStatus" default="AVAILABLE"/>
+  </xs:complexType>
+
+  <!-- ===== Documents racines ===== -->
+  <!-- 1) Une offre -->
+  <xs:element name="foodOffer" type="OfferType"/>
+
+  <!-- 2) Un catalogue d'offres (ids uniques) -->
+  <xs:element name="foodOffers">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="foodOffer" type="OfferType" maxOccurs="unbounded"/>
+      </xs:sequence>
+    </xs:complexType>
+    <xs:unique name="uniqueOfferId">
+      <xs:selector xpath="foodOffer"/>
+      <xs:field xpath="@id"/>
+    </xs:unique>
+  </xs:element>
+
+  <!-- 3) Résumé de redistribution -->
+  <xs:element name="donationSummary">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="offerId" type="OfferId"/>
+        <xs:element name="merchant" type="xs:string"/>
+        <xs:element name="association" type="xs:string"/>
+        <xs:element name="quantityCollected" type="QuantityType"/>
+        <xs:element name="collectedAt" type="xs:dateTime"/>
+        <xs:element name="status">
+          <xs:simpleType>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="COLLECTED"/>
+              <xs:enumeration value="COMPLETED"/>
+            </xs:restriction>
+          </xs:simpleType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attribute name="requestId" type="xs:positiveInteger" use="required"/>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

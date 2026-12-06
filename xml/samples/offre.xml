@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<foodOffer id="OF-1001" status="AVAILABLE">
+  <title>Paniers de fruits</title>
+  <category>Fruits</category>
+  <quantity unit="panier">20</quantity>
+  <pickupDeadline>2026-12-10T18:00:00</pickupDeadline>
+  <storage>Conserver au frais</storage>
+  <businessId>BUS-12</businessId>
+</foodOffer>

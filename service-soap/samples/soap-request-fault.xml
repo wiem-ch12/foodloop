@@ -1,0 +1,16 @@
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:soap="http://foodloop.com/soap">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <soap:validateRequest>
+      <requestInfo>
+        <offerId>1</offerId>
+        <associationId>4</associationId>
+        <quantityRequested>10</quantityRequested>
+        <quantityAvailable>20</quantityAvailable>
+        <pickupDeadline>pas-une-date</pickupDeadline>
+        <processingDate>2026-12-04T10:00:00</processingDate>
+        <associationVerified>true</associationVerified>
+      </requestInfo>
+    </soap:validateRequest>
+  </soapenv:Body>
+</soapenv:Envelope>

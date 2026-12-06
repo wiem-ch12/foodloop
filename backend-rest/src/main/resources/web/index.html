@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FoodLoop</title>
+<style>
+  :root { --g:#2e7d32; --g2:#e8f5e9; --bd:#d9e2d9; --tx:#1f2a1f; --mut:#667; --red:#c62828; --amb:#ef6c00; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, Segoe UI, sans-serif; color:var(--tx); background:#f6f8f6; }
+  header { background:var(--g); color:#fff; padding:10px 20px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:20px; } header .sp { flex:1; }
+  nav { display:flex; gap:6px; flex-wrap:wrap; }
+  nav button { background:transparent; color:#fff; border:1px solid #ffffff66; padding:6px 12px; border-radius:6px; cursor:pointer; }
+  nav button.on { background:#fff; color:var(--g); }
+  main { max-width:1000px; margin:20px auto; padding:0 16px; }
+  .card { background:#fff; border:1px solid var(--bd); border-radius:10px; padding:16px; margin-bottom:14px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px; }
+  h2 { margin:6px 0 14px; font-size:18px; } h3 { margin:0 0 6px; font-size:16px; }
+  label { display:block; font-size:13px; color:var(--mut); margin:8px 0 3px; }
+  input, select, textarea { width:100%; padding:8px; border:1px solid var(--bd); border-radius:6px; font:inherit; }
+  button.btn { background:var(--g); color:#fff; border:0; padding:8px 14px; border-radius:6px; cursor:pointer; margin-top:8px; margin-right:6px; }
+  button.btn.sec { background:#fff; color:var(--g); border:1px solid var(--g); }
+  button.btn.red { background:var(--red); }
+  .row { display:flex; gap:10px; flex-wrap:wrap; } .row > * { flex:1; min-width:140px; }
+  .tag { display:inline-block; padding:2px 8px; border-radius:10px; font-size:12px; background:var(--g2); color:var(--g); margin-right:4px; }
+  .tag.CRITICAL,.tag.REJECTED,.tag.CANCELLED,.tag.EXPIRED { background:#ffebee; color:var(--red); }
+  .tag.HIGH,.tag.PENDING { background:#fff3e0; color:var(--amb); }
+  .mut { color:var(--mut); font-size:13px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; } th,td { text-align:left; padding:8px; border-bottom:1px solid var(--bd); }
+  .stats { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:12px; }
+  .stat b { display:block; font-size:26px; color:var(--g); }
+  #toast { position:fixed; bottom:20px; right:20px; max-width:380px; padding:12px 16px; border-radius:8px; color:#fff; display:none; z-index:9; }
+  #toast.ok { background:var(--g); } #toast.err { background:var(--red); }
+  .hide { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🥬 FoodLoop</h1>
+  <nav id="nav" class="hide"></nav>
+  <span class="sp"></span>
+  <span id="who"></span>
+  <button class="btn sec" id="logout" style="margin:0" hidden>Déconnexion</button>
+</header>
+<main id="main"></main>
+<div id="toast"></div>
+
+<script>
+const API = '/api';
+let token = null, me = null, view = 'catalog', categories = [];
+try { token = sessionStorage.getItem('fl_token'); me = JSON.parse(sessionStorage.getItem('fl_user') || 'null'); } catch (e) {}
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = d => d ? new Date(d).toLocaleString('fr-FR', {dateStyle:'short', timeStyle:'short'}) : '';
+
+function toast(msg, ok = true) {
+  const t = $('#toast'); t.textContent = msg; t.className = ok ? 'ok' : 'err'; t.style.display = 'block';
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 5000);
+}
+
+async function api(method, path, body) {
+  const res = await fetch(API + path, {
+    method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (res.status === 204) return null;
+  let data = null; try { data = await res.json(); } catch (e) {}
+  if (!res.ok) {
+    if (res.status === 401 && token) { logout(); }
+    throw new Error(data?.message || ('Erreur HTTP ' + res.status));
+  }
+  return data;
+}
+const act = async (fn, okMsg) => { try { await fn(); if (okMsg) toast(okMsg); await render(); } catch (e) { toast(e.message, false); } };
+
+function logout() { token = null; me = null; try { sessionStorage.clear(); } catch (e) {} render(); }
+$('#logout').onclick = logout;
+
+function setSession(r) {
+  token = r.token; me = r.user;
+  try { sessionStorage.setItem('fl_token', token); sessionStorage.setItem('fl_user', JSON.stringify(me)); } catch (e) {}
+  view = me.role === 'ADMIN' ? 'dashboard' : 'catalog';
+  render();
+}
+
+/* ---------- Navigation ---------- */
+function tabs() {
+  const t = [['catalog', 'Catalogue'], ['dashboard', 'Tableau de bord'], ['notifs', 'Notifications']];
+  if (me.role === 'MERCHANT') t.splice(1, 0, ['mine', 'Mes offres'], ['requests', 'Demandes reçues']);
+  if (me.role === 'ASSOCIATION') t.splice(1, 0, ['requests', 'Mes demandes']);
+  if (me.role === 'ADMIN') t.push(['admin', 'Administration']);
+  return t;
+}
+
+async function render() {
+  const main = $('#main');
+  $('#nav').classList.toggle('hide', !me); $('#logout').hidden = !me;
+  $('#who').textContent = me ? `${me.organization || me.fullName} (${me.role})` : '';
+  if (!me) return renderLogin(main);
+  $('#nav').innerHTML = tabs().map(([k, l]) => `<button class="${k === view ? 'on' : ''}" data-v="${k}">${l}</button>`).join('');
+  $('#nav').querySelectorAll('button').forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
+  try {
+    if (!categories.length) categories = await api('GET', '/categories');
+    await ({ catalog: renderCatalog, mine: renderMine, requests: renderRequests, dashboard: renderDashboard,
+             notifs: renderNotifs, admin: renderAdmin }[view])(main);
+  } catch (e) { main.innerHTML = `<div class="card">Erreur : ${esc(e.message)}</div>`; }
+}
+
+/* ---------- Connexion / inscription ---------- */
+function renderLogin(main) {
+  main.innerHTML = `
+  <div class="row">
+   <div class="card"><h2>Connexion</h2>
+     <label>E-mail</label><input id="le" value="primeur@foodloop.tn">
+     <label>Mot de passe</label><input id="lp" type="password" value="password123">
+     <button class="btn" id="lgo">Se connecter</button>
+     <p class="mut">Comptes de démo (mot de passe <b>password123</b>) : primeur@foodloop.tn (commerçant), espoir@foodloop.tn (association validée),
+       entraide@foodloop.tn (association non validée), admin@foodloop.tn (admin).</p></div>
+   <div class="card"><h2>Inscription</h2>
+     <label>Nom complet</label><input id="rn"><label>E-mail</label><input id="re">
+     <label>Mot de passe</label><input id="rp" type="password">
+     <label>Rôle</label><select id="rr"><option value="MERCHANT">Commerçant</option><option value="ASSOCIATION">Association</option></select>
+     <label>Organisation</label><input id="ro"><label>Adresse</label><input id="ra">
+     <button class="btn" id="rgo">Créer le compte</button></div>
+  </div>`;
+  $('#lgo').onclick = () => act(async () => setSession(await api('POST', '/auth/login', { email: $('#le').value, password: $('#lp').value })));
+  $('#rgo').onclick = () => act(async () => setSession(await api('POST', '/auth/register',
+    { fullName: $('#rn').value, email: $('#re').value, password: $('#rp').value, role: $('#rr').value, organization: $('#ro').value, address: $('#ra').value })));
+}
+
+/* ---------- Catalogue ---------- */
+async function renderCatalog(main) {
+  main.innerHTML = `<div class="card"><h2>Offres disponibles</h2><div class="row">
+    <div><label>Recherche</label><input id="fq" placeholder="pain, fruits…"></div>
+    <div><label>Catégorie</label><select id="fc"><option value="">Toutes</option>${categories.map(c => `<option>${esc(c.name)}</option>`).join('')}</select></div>
+    <div><button class="btn" id="fgo" style="margin-top:28px">Filtrer</button></div></div></div><div id="list" class="grid"></div>`;
+  const load = async () => {
+    const qs = new URLSearchParams({ q: $('#fq').value, category: $('#fc').value });
+    const offers = await api('GET', '/offers?' + qs);
+    $('#list').innerHTML = offers.length ? offers.map(offerCard).join('') : '<div class="card">Aucune offre disponible.</div>';
+    offers.forEach(o => api('GET', `/offers/${o.id}/urgency`).then(u => {   // appel SOAP evaluateUrgency
+      const el = document.getElementById('urg' + o.id);
+      if (el) el.innerHTML = `<span class="tag ${u.level}">${u.level}</span> <span class="mut">${esc(u.message)}</span>`;
+    }).catch(() => {}));
+    document.querySelectorAll('[data-req]').forEach(b => b.onclick = () => {
+      const id = b.dataset.req, qty = +document.getElementById('q' + id).value, msg = document.getElementById('m' + id).value;
+      act(() => api('POST', `/offers/${id}/requests`, { quantityRequested: qty, message: msg }), 'Demande envoyée (validée par le service SOAP) ✔');
+    });
+  };
+  $('#fgo').onclick = load; await load();
+}
+function offerCard(o) {
+  const canRequest = me.role === 'ASSOCIATION';
+  return `<div class="card"><h3>${esc(o.title)}</h3>
+    <span class="tag">${esc(o.categoryName)}</span><div id="urg${o.id}" class="mut" style="margin:6px 0"></div>
+    <div class="mut">${esc(o.description)}</div>
+    <p><b>${o.quantityAvailable}</b> / ${o.quantityTotal} ${esc(o.unit)} disponibles<br>
+    Avant le <b>${fmt(o.pickupDeadline)}</b><br><span class="mut">${esc(o.merchantName)} • ${esc(o.storageInfo || '')}</span></p>
+    ${canRequest ? `<div class="row"><input id="q${o.id}" type="number" min="1" value="1"><input id="m${o.id}" placeholder="Message (optionnel)"></div>
+      <button class="btn" data-req="${o.id}">Demander</button>` : ''}</div>`;
+}
+
+/* ---------- Commerçant : mes offres (CRUD) ---------- */
+async function renderMine(main) {
+  const offers = await api('GET', '/offers?mine=true');
+  main.innerHTML = `<div class="card"><h2 id="ft">Publier une offre</h2><input type="hidden" id="oid">
+    <div class="row"><div><label>Titre</label><input id="ot"></div>
+    <div><label>Catégorie</label><select id="oc">${categories.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div></div>
+    <label>Description</label><textarea id="od" rows="2"></textarea>
+    <div class="row"><div><label>Quantité</label><input id="oq" type="number" min="1" value="10"></div>
+    <div><label>Unité</label><input id="ou" value="unité"></div>
+    <div><label>Date limite</label><input id="odl" type="datetime-local"></div></div>
+    <label>Conservation</label><input id="os">
+    <button class="btn" id="osave">Enregistrer</button><button class="btn sec" id="ocancel">Réinitialiser</button></div>
+    <div class="card"><h2>Mes offres</h2><table><tr><th>Titre</th><th>Stock</th><th>Date limite</th><th>Statut</th><th></th></tr>
+    ${offers.map(o => `<tr><td>${esc(o.title)}</td><td>${o.quantityAvailable}/${o.quantityTotal} ${esc(o.unit)}</td><td>${fmt(o.pickupDeadline)}</td>
+      <td><span class="tag ${o.status}">${o.status}</span></td>
+      <td><button class="btn sec" data-edit="${o.id}">Modifier</button><button class="btn red" data-del="${o.id}">Supprimer</button></td></tr>`).join('')}</table></div>`;
+  const byId = Object.fromEntries(offers.map(o => [o.id, o]));
+  document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
+    const o = byId[b.dataset.edit]; $('#ft').textContent = 'Modifier l\'offre #' + o.id; $('#oid').value = o.id;
+    $('#ot').value = o.title; $('#oc').value = o.categoryId; $('#od').value = o.description || ''; $('#oq').value = o.quantityTotal;
+    $('#ou').value = o.unit; $('#odl').value = o.pickupDeadline.substring(0, 16); $('#os').value = o.storageInfo || '';
+    scrollTo(0, 0);
+  });
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => confirm('Supprimer/archiver cette offre ?') &&
+    act(() => api('DELETE', '/offers/' + b.dataset.del), 'Offre supprimée/archivée'));
+  $('#ocancel').onclick = render;
+  $('#osave').onclick = () => {
+    const body = { title: $('#ot').value, categoryId: +$('#oc').value, description: $('#od').value, quantityTotal: +$('#oq').value,
+      unit: $('#ou').value, pickupDeadline: $('#odl').value ? $('#odl').value + ':00' : null, storageInfo: $('#os').value };
+    const id = $('#oid').value;
+    act(() => id ? api('PUT', '/offers/' + id, body) : api('POST', '/offers', body), id ? 'Offre modifiée' : 'Offre publiée');
+  };
+}
+
+/* ---------- Demandes ---------- */
+async function renderRequests(main) {
+  const rs = await api('GET', '/requests'), isM = me.role === 'MERCHANT';
+  const btns = r => {
+    if (isM) return (r.status === 'PENDING' ? `<button class="btn" data-st="ACCEPTED" data-id="${r.id}">Accepter</button><button class="btn red" data-st="REJECTED" data-id="${r.id}">Refuser</button>` : '')
+      + (r.status === 'ACCEPTED' ? `<button class="btn" data-cf="${r.id}">Confirmer la remise</button>` : '');
+    return (r.status === 'PENDING' ? `<button class="btn red" data-st="CANCELLED" data-id="${r.id}">Annuler</button>` : '')
+      + (r.status === 'COLLECTED' ? `<button class="btn" data-cf="${r.id}">Confirmer la réception</button>` : '');
+  };
+  main.innerHTML = `<div class="card"><h2>${isM ? 'Demandes reçues' : 'Mes demandes'}</h2><table>
+    <tr><th>#</th><th>Offre</th><th>${isM ? 'Association' : 'Commerçant'}</th><th>Quantité</th><th>Statut</th><th>Actions</th></tr>
+    ${rs.map(r => `<tr><td>${r.id}</td><td>${esc(r.offerTitle)}</td><td>${esc(isM ? r.associationName : r.merchantName)}</td>
+    <td>${r.quantityRequested} ${esc(r.unit)}</td><td><span class="tag ${r.status}">${r.status}</span></td><td>${btns(r)}</td></tr>`).join('')}</table>
+    ${rs.length ? '' : '<p class="mut">Aucune demande.</p>'}</div>`;
+  document.querySelectorAll('[data-st]').forEach(b => b.onclick = () =>
+    act(() => api('PATCH', `/requests/${b.dataset.id}/status`, { status: b.dataset.st }), 'Statut mis à jour : ' + b.dataset.st));
+  document.querySelectorAll('[data-cf]').forEach(b => b.onclick = () =>
+    act(() => api('POST', `/requests/${b.dataset.cf}/confirm-pickup`), 'Confirmation enregistrée'));
+}
+
+/* ---------- Dashboard / notifications / admin ---------- */
+async function renderDashboard(main) {
+  const s = await api('GET', '/dashboard/summary');
+  main.innerHTML = `<div class="card"><h2>Tableau de bord</h2><div class="stats">
+    <div class="stat"><b>${s.totalOffers}</b>Offres</div><div class="stat"><b>${s.availableOffers}</b>Offres disponibles</div>
+    <div class="stat"><b>${s.totalRequests}</b>Demandes</div><div class="stat"><b>${s.completedDonations}</b>Dons terminés</div>
+    <div class="stat"><b>${s.quantityRedistributed}</b>Quantité redistribuée</div><div class="stat"><b>${s.completionRate}%</b>Taux de complétion</div></div>
+    <h3 style="margin-top:18px">Demandes par statut</h3>${Object.entries(s.requestsByStatus).map(([k, v]) => `<span class="tag ${k}">${k} : ${v}</span>`).join('') || '<span class="mut">Aucune donnée</span>'}</div>`;
+}
+async function renderNotifs(main) {
+  const ns = await api('GET', '/notifications');
+  main.innerHTML = `<div class="card"><h2>Notifications</h2>${ns.map(n => `<p><b>${esc(n.title)}</b> ${n.read ? '' : '<span class="tag">nouveau</span>'}<br>
+    ${esc(n.message)} <span class="mut">${fmt(n.createdAt)}</span> ${n.read ? '' : `<button class="btn sec" data-rd="${n.id}">Marquer lu</button>`}</p>`).join('') || '<p class="mut">Aucune notification.</p>'}</div>`;
+  document.querySelectorAll('[data-rd]').forEach(b => b.onclick = () => act(() => api('POST', `/notifications/${b.dataset.rd}/read`)));
+}
+async function renderAdmin(main) {
+  const us = await api('GET', '/admin/users');
+  main.innerHTML = `<div class="card"><h2>Utilisateurs</h2><table><tr><th>Nom</th><th>Organisation</th><th>Rôle</th><th>Validé</th><th></th></tr>
+    ${us.map(u => `<tr><td>${esc(u.fullName)}</td><td>${esc(u.organization)}</td><td>${u.role}</td><td>${u.verified ? '✔' : '✘'}</td>
+    <td>${u.role === 'ASSOCIATION' ? `<button class="btn sec" data-vf="${u.id}" data-v="${!u.verified}">${u.verified ? 'Révoquer' : 'Valider'}</button>` : ''}</td></tr>`).join('')}</table></div>`;
+  document.querySelectorAll('[data-vf]').forEach(b => b.onclick = () =>
+    act(() => api('PATCH', `/admin/associations/${b.dataset.vf}/verification`, { verified: b.dataset.v === 'true' }), 'Association mise à jour'));
+}
+
+render();
+</script>
+</body>
+</html>

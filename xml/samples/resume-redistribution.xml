@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<donationSummary requestId="42">
+  <offerId>OF-1001</offerId>
+  <merchant>Primeur Bio Sfax</merchant>
+  <association>Association Espoir</association>
+  <quantityCollected unit="panier">10</quantityCollected>
+  <collectedAt>2026-12-03T17:45:00</collectedAt>
+  <status>COMPLETED</status>
+</donationSummary>
